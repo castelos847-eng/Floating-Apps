@@ -42,6 +42,9 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
     private TextView stats;
     private int frames;
     private long lastSample;
+    private long lastDump;
+    private int appFps = -1;
+    private boolean sampling;
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
@@ -54,6 +57,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
             stopSelf();
             return;
         }
+        Shell.connect(this);
         addBubble();
         addStats();
         running = true;
@@ -189,6 +193,14 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
         if (i == null) return;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         closePanel();
+        if (Ui.prefs(this).getBoolean("freeform", true)) {
+            if (Shell.ready() && i.getComponent() != null) {
+                openFloating(i.getComponent().flattenToString());
+                return;
+            }
+            Toast.makeText(this, "Shizuku is not connected, so the app may open full screen",
+                Toast.LENGTH_LONG).show();
+        }
         try {
             if (Ui.prefs(this).getBoolean("freeform", true)) {
                 // Honored only on devices with freeform windows enabled.
@@ -203,6 +215,49 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
         } catch (Exception e) {
             Toast.makeText(this, "Cannot open this app", Toast.LENGTH_SHORT).show();
         }
+    }
+
+    /** Windowing mode 5 is Android's freeform (floating) window. */
+    private void openFloating(String component) {
+        String quoted = "'" + component.replace("'", "") + "'";
+        Shell.run("am start --windowingMode 5 -f 0x10000000 -n " + quoted, out -> {
+            if (out.contains("Error") || out.contains("Exception")) {
+                Toast.makeText(this, "Cannot float this app", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    /** Reads how many frames SurfaceFlinger presented for the busiest app since the last read. */
+    private void sampleFps() {
+        if (sampling) return;
+        sampling = true;
+        String command = "dumpsys SurfaceFlinger --timestats -dump | grep -E 'layerName|totalFrames';"
+            + " dumpsys SurfaceFlinger --timestats -clear -enable";
+        Shell.run(command, out -> {
+            sampling = false;
+            long now = System.nanoTime();
+            double seconds = (now - lastDump) / 1e9;
+            boolean first = lastDump == 0;
+            lastDump = now;
+            if (first || seconds <= 0 || out.startsWith("Error")) return;
+            String layer = null;
+            int most = 0;
+            for (String line : out.split("\n")) {
+                line = line.trim();
+                if (line.startsWith("layerName")) {
+                    layer = line;
+                } else if (layer != null && line.startsWith("totalFrames")
+                        && !layer.contains(getPackageName())) {
+                    try {
+                        most = Math.max(most,
+                            Integer.parseInt(line.substring(line.indexOf('=') + 1).trim()));
+                    } catch (NumberFormatException ignored) {
+                        // Unexpected format on this device; skip the line.
+                    }
+                }
+            }
+            appFps = (int) Math.round(most / seconds);
+        });
     }
 
     private void addStats() {
@@ -221,7 +276,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
         handler.post(update);
     }
 
-    // Counts display frames; this is the screen's rate, not a game's internal FPS.
+    // Fallback without Shizuku: counts display refreshes, not app frames.
     @Override
     public void doFrame(long time) {
         frames++;
@@ -235,8 +290,14 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
             long now = System.nanoTime();
             double seconds = (now - lastSample) / 1e9;
             StringBuilder s = new StringBuilder();
-            if (p.getBoolean("show_fps", true) && frames > 0 && seconds > 0) {
-                s.append("FPS ").append(Math.round(frames / seconds)).append('\n');
+            if (p.getBoolean("show_fps", true)) {
+                if (Shell.ready()) {
+                    sampleFps();
+                    s.append("FPS ").append(appFps < 0 ? "..." : String.valueOf(appFps)).append('\n');
+                } else if (frames > 0 && seconds > 0) {
+                    Shell.connect(OverlayService.this);
+                    s.append("Screen Hz ").append(Math.round(frames / seconds)).append('\n');
+                }
             }
             frames = 0;
             lastSample = now;
@@ -264,6 +325,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
 
     @Override
     public void onDestroy() {
+        if (Shell.ready()) Shell.run("dumpsys SurfaceFlinger --timestats -disable", out -> { });
         running = false;
         handler.removeCallbacksAndMessages(null);
         Choreographer.getInstance().removeFrameCallback(this);

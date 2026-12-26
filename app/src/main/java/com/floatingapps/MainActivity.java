@@ -20,12 +20,19 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import rikka.shizuku.Shizuku;
+
 public class MainActivity extends Activity {
     private View drawer;
+    private final Shizuku.OnBinderReceivedListener binderListener = this::render;
+    private final Shizuku.OnRequestPermissionResultListener permissionListener =
+        (request, result) -> render();
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Shizuku.addBinderReceivedListener(binderListener);
+        Shizuku.addRequestPermissionResultListener(permissionListener);
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
@@ -59,6 +66,10 @@ public class MainActivity extends Activity {
         }
 
         Ui.section(root, "Use your apps anywhere");
+        Shell.connect(this);
+        Ui.card(root, 0xFF5AA9FF, "\uD83E\uDE9F", "Floating windows and real FPS",
+            Shell.permitted() ? "Shizuku allowed. Tap to enable floating windows."
+                : "Needs the Shizuku app. Tap to set up.", v -> setUpFloating());
         Ui.card(root, 0xFF5BE0A0, "\uD83D\uDCF1", "Apps",
             "Choose what appears in the floating panel", v -> go(AppPickerActivity.class));
 
@@ -67,6 +78,31 @@ public class MainActivity extends Activity {
             "Tap to switch colors", v -> nextTheme());
         Ui.card(root, 0xFFB79CFF, "\u2699\uFE0F", "Settings",
             "FPS, RAM, battery, bubble size and opacity", v -> go(SettingsActivity.class));
+    }
+
+    @Override
+    protected void onDestroy() {
+        Shizuku.removeBinderReceivedListener(binderListener);
+        Shizuku.removeRequestPermissionResultListener(permissionListener);
+        super.onDestroy();
+    }
+
+    private void setUpFloating() {
+        if (!Shell.shizukuRunning()) {
+            Toast.makeText(this, "Install and start the Shizuku app first", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")));
+        } else if (!Shell.permitted()) {
+            Shizuku.requestPermission(1);
+        } else if (!Shell.ready()) {
+            Shell.connect(this);
+            Toast.makeText(this, "Connecting... tap again in a moment", Toast.LENGTH_SHORT).show();
+        } else {
+            Shell.run("settings put global enable_freeform_support 1;"
+                + " settings put global force_resizable_activities 1", out ->
+                Toast.makeText(this, out.trim().isEmpty()
+                    ? "Floating windows enabled. Restart your phone once."
+                    : "Failed: " + out.trim(), Toast.LENGTH_LONG).show());
+        }
     }
 
     private void addSwitchCard(LinearLayout root) {

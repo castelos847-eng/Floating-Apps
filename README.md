@@ -14,8 +14,16 @@ Android app (Android 8.0+) na may floating bubble para sa mga paborito mong app.
 2. Buksan ang **Actions** tab at hintayin ang **Build APK**.
 3. I-download ang **FloatingApps-apk**, i-unzip, at i-install ang APK.
 
+## Shizuku (kailangan para sa floating windows at real-time FPS)
+1. I-install ang Shizuku at i-start ito gamit ang Wireless debugging (Android 11+).
+2. Sa app, i-tap ang **Floating windows and real FPS** at pindutin ang Allow.
+3. I-tap ulit para i-enable ang floating windows, tapos i-restart ang phone.
+4. Pagkatapos ng restart, i-start ulit ang Shizuku.
+
+Binabago nito ang dalawang system settings: `enable_freeform_support` at
+`force_resizable_activities`. Para ibalik, itakda ang mga ito sa 0.
+
 ## Mga limitasyon
-- Para lumutang sa maliit na window ang ibang app, kailangang naka-on ang
-  **Developer options > Enable freeform windows**, tapos i-restart ang phone.
-  Hindi ito sinusuportahan ng lahat ng phone; kung hindi, full screen magbubukas.
-- Ang FPS ay refresh rate ng screen, hindi ang internal FPS ng laro.
+- Depende sa phone kung gagana ang freeform windows.
+- Kung bukas na ang app, isara muna ito sa Recents bago i-float.
+- Kung walang Shizuku, "Screen Hz" lang ang lalabas sa halip na FPS.
