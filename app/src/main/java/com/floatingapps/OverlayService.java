@@ -35,6 +35,7 @@ import java.util.HashSet;
 
 /** Draws the draggable bubble, the app panel and the stats overlay. */
 public class OverlayService extends Service implements Choreographer.FrameCallback {
+    static boolean running;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WindowManager wm;
     private View bubble, panel;
@@ -55,6 +56,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
         }
         addBubble();
         addStats();
+        running = true;
     }
 
     private void startInForeground() {
@@ -161,9 +163,9 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
                 // App was uninstalled; skip it.
             }
         }
-        if (list.getChildCount() == 0) list.addView(Ui.text(this, "Wala pang napiling app.", 15));
+        if (list.getChildCount() == 0) list.addView(Ui.text(this, "No apps selected yet.", 15));
 
-        TextView close = Ui.text(this, "✕ Isara", 15);
+        TextView close = Ui.text(this, "✕ Close", 15);
         close.setPadding(0, pad, 0, 0);
         close.setOnClickListener(v -> closePanel());
         list.addView(close);
@@ -199,7 +201,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
                 startActivity(i);
             }
         } catch (Exception e) {
-            Toast.makeText(this, "Hindi mabuksan ang app", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Cannot open this app", Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -262,6 +264,7 @@ public class OverlayService extends Service implements Choreographer.FrameCallba
 
     @Override
     public void onDestroy() {
+        running = false;
         handler.removeCallbacksAndMessages(null);
         Choreographer.getInstance().removeFrameCallback(this);
         closePanel();

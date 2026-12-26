@@ -19,7 +19,7 @@ public class AppPickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout root = Ui.screen(this, "Pumili ng apps");
+        LinearLayout root = Ui.screen(this, "Apps", "\u2190", v -> finish());
         PackageManager pm = getPackageManager();
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
         List<ResolveInfo> apps = pm.queryIntentActivities(query, 0);

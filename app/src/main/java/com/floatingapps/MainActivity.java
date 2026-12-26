@@ -4,15 +4,25 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
+    private View drawer;
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -26,26 +36,140 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        LinearLayout root = Ui.screen(this, "Floating Apps");
-        boolean allowed = Settings.canDrawOverlays(this);
-        TextView status = Ui.text(this, allowed
-            ? "Ready na ang overlay permission."
-            : "Kailangan muna ang \"Display over other apps\" permission.", 15);
-        root.addView(status);
+        render();
+    }
 
-        if (!allowed) {
-            Ui.button(root, "Payagan ang overlay", v -> startActivity(new Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))));
+    private void render() {
+        drawer = null;
+        LinearLayout root = Ui.screen(this, Ui.BRAND, "\u2630", v -> openDrawer());
+        addSwitchCard(root);
+
+        boolean overlay = Settings.canDrawOverlays(this);
+        boolean unrestricted = getSystemService(PowerManager.class)
+            .isIgnoringBatteryOptimizations(getPackageName());
+        if (!overlay || !unrestricted) Ui.section(root, "Fix these first");
+        if (!overlay) {
+            Ui.card(root, 0xFFFF6B6B, "\uD83D\uDD13", "Display over other apps",
+                "Required so the bubble can float.", v -> askOverlay());
         }
-        Ui.button(root, "Simulan ang floating bubble", v -> {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Payagan muna ang overlay", Toast.LENGTH_SHORT).show();
+        if (!unrestricted) {
+            Ui.card(root, 0xFFFFB454, "\uD83D\uDD0B", "Battery optimization",
+                "Turn it off so Android does not close the bubble.",
+                v -> startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
+        }
+
+        Ui.section(root, "Use your apps anywhere");
+        Ui.card(root, 0xFF5BE0A0, "\uD83D\uDCF1", "Apps",
+            "Choose what appears in the floating panel", v -> go(AppPickerActivity.class));
+
+        Ui.section(root, "Make it yours");
+        Ui.card(root, 0xFFFF9F6B, "\uD83C\uDFA8", "Theme: " + Ui.THEMES[Ui.prefs(this).getInt("theme", 0)],
+            "Tap to switch colors", v -> nextTheme());
+        Ui.card(root, 0xFFB79CFF, "\u2699\uFE0F", "Settings",
+            "FPS, RAM, battery, bubble size and opacity", v -> go(SettingsActivity.class));
+    }
+
+    private void addSwitchCard(LinearLayout root) {
+        boolean on = OverlayService.running;
+        LinearLayout card = Ui.card(root, 0xFF5BE0A0, "\uD83E\uDEE7",
+            on ? "Floating Apps is running" : "Floating Apps is off",
+            "Use the switch to show or hide the bubble.", null);
+        Switch s = new Switch(this);
+        s.setThumbTintList(ColorStateList.valueOf(Ui.colors(this)[3]));
+        s.setChecked(on);
+        s.setOnCheckedChangeListener((button, checked) -> {
+            if (checked && !Settings.canDrawOverlays(this)) {
+                button.setChecked(false);
+                Toast.makeText(this, "Allow \"Display over other apps\" first", Toast.LENGTH_SHORT).show();
+                askOverlay();
                 return;
             }
-            startForegroundService(new Intent(this, OverlayService.class));
+            Intent service = new Intent(this, OverlayService.class);
+            if (checked) startForegroundService(service); else stopService(service);
+            // Give the service a moment, then refresh the card text.
+            button.postDelayed(this::render, 400);
         });
-        Ui.button(root, "Ihinto", v -> stopService(new Intent(this, OverlayService.class)));
-        Ui.button(root, "Pumili ng apps", v -> startActivity(new Intent(this, AppPickerActivity.class)));
-        Ui.button(root, "Settings", v -> startActivity(new Intent(this, SettingsActivity.class)));
+        card.addView(s);
+    }
+
+    private void askOverlay() {
+        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:" + getPackageName())));
+    }
+
+    private void go(Class<?> screen) {
+        closeDrawer();
+        startActivity(new Intent(this, screen));
+    }
+
+    private void nextTheme() {
+        int theme = Ui.prefs(this).getInt("theme", 0);
+        Ui.prefs(this).edit().putInt("theme", (theme + 1) % Ui.THEMES.length).apply();
+        render();
+    }
+
+    private void openDrawer() {
+        if (drawer != null) return;
+        FrameLayout shade = new FrameLayout(this);
+        shade.setBackgroundColor(0x99000000);
+        shade.setOnClickListener(v -> closeDrawer());
+
+        ScrollView panel = new ScrollView(this);
+        panel.setBackgroundColor(Ui.colors(this)[1]);
+        panel.setClickable(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(list);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setGravity(Gravity.CENTER);
+        head.setBackground(Ui.gradient(this));
+        int p = Ui.dp(this, 24);
+        head.setPadding(p, p, p, p);
+        head.addView(headText("\uD83E\uDEE7", 48));
+        TextView name = headText("Floating Apps", 26);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        head.addView(name);
+        head.addView(headText(Ui.BRAND, 14));
+        list.addView(head);
+
+        item(list, "\uD83C\uDFE0  Home", v -> closeDrawer());
+        item(list, "\uD83D\uDCF1  Apps", v -> go(AppPickerActivity.class));
+        item(list, "\uD83C\uDFA8  Change theme", v -> nextTheme());
+        item(list, "\u2699\uFE0F  Settings", v -> go(SettingsActivity.class));
+
+        int width = getResources().getDisplayMetrics().widthPixels * 82 / 100;
+        shade.addView(panel, new FrameLayout.LayoutParams(width, -1));
+        addContentView(shade, new FrameLayout.LayoutParams(-1, -1));
+        panel.setTranslationX(-width);
+        panel.animate().translationX(0).setDuration(220);
+        drawer = shade;
+    }
+
+    private TextView headText(String s, int size) {
+        TextView t = Ui.text(this, s, size);
+        t.setTextColor(0xFFFFFFFF);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    private void item(LinearLayout list, String label, View.OnClickListener click) {
+        TextView t = Ui.text(this, label, 17);
+        t.setPadding(Ui.dp(this, 24), Ui.dp(this, 18), 0, Ui.dp(this, 18));
+        t.setBackground(Ui.ripple(this, Ui.round(Ui.colors(this)[1], 0)));
+        t.setOnClickListener(click);
+        list.addView(t, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void closeDrawer() {
+        if (drawer == null) return;
+        ((android.view.ViewGroup) drawer.getParent()).removeView(drawer);
+        drawer = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawer != null) closeDrawer(); else super.onBackPressed();
     }
 }

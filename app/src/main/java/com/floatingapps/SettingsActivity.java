@@ -16,7 +16,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void build() {
-        LinearLayout root = Ui.screen(this, "Settings");
+        LinearLayout root = Ui.screen(this, "Settings", "\u2190", v -> finish());
 
         int theme = Ui.prefs(this).getInt("theme", 0);
         Ui.button(root, "Theme: " + Ui.THEMES[theme], v -> {
@@ -24,15 +24,15 @@ public class SettingsActivity extends Activity {
             build();
         });
 
-        toggle(root, "Ipakita ang FPS (screen)", "show_fps");
-        toggle(root, "Ipakita ang RAM", "show_ram");
-        toggle(root, "Ipakita ang battery at init", "show_battery");
-        toggle(root, "Buksan ang apps sa maliit na window", "freeform");
+        toggle(root, "Show screen FPS", "show_fps");
+        toggle(root, "Show RAM", "show_ram");
+        toggle(root, "Show battery and temperature", "show_battery");
+        toggle(root, "Open apps in a small window", "freeform");
 
-        slider(root, "Laki ng bubble", "size", 40, 90, 56);
+        slider(root, "Bubble size", "size", 40, 90, 56);
         slider(root, "Opacity (%)", "opacity", 30, 100, 90);
 
-        TextView note = Ui.text(this, "Ihinto at simulan ulit ang bubble para magbago ang itsura nito.", 13);
+        TextView note = Ui.text(this, "Turn the bubble off and on again to apply changes.", 13);
         note.setPadding(0, Ui.dp(this, 20), 0, 0);
         root.addView(note);
     }
